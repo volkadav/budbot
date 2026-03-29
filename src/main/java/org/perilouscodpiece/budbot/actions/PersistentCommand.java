@@ -4,6 +4,7 @@ import com.google.common.base.Strings;
 import lombok.extern.slf4j.Slf4j;
 
 import java.sql.*;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -93,7 +94,9 @@ public abstract class PersistentCommand {
                 // (pulling in all of jpa/hibernate/whatever for like 4-5 queries seems excessive)
 
                 ResultSet rs = stmt.getResultSet();
-                rs.next(); // advance to first row
+                if (!rs.next()) {
+                    return "";
+                }
                 if (sql.startsWith("select count")) {
                     result = Integer.toString(rs.getInt(1));
                 } else if (sql.startsWith("select")) {
@@ -184,6 +187,30 @@ public abstract class PersistentCommand {
         }
 
         return true;
+    }
+
+    public List<String> executeSQLList(String sql, List<Object> params) {
+        List<String> results = new ArrayList<>();
+        if (dbConnection == null) {
+            return results;
+        }
+        try {
+            log.info("Executing list query {} with params {}", sql, params);
+            PreparedStatement stmt = prepareStatement(dbConnection, sql, params);
+            ResultSet rs = stmt.executeQuery();
+            int colCount = rs.getMetaData().getColumnCount();
+            while (rs.next()) {
+                StringBuilder row = new StringBuilder();
+                for (int i = 1; i <= colCount; i++) {
+                    if (i > 1) row.append(": ");
+                    row.append(rs.getString(i));
+                }
+                results.add(row.toString());
+            }
+        } catch (SQLException sqle) {
+            log.error("executeSQLList error: {}", sqle.getMessage(), sqle);
+        }
+        return results;
     }
 
     abstract String getJdbcURL();

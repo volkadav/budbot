@@ -2,6 +2,7 @@ package org.perilouscodpiece.budbot.actions;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -9,6 +10,11 @@ import java.util.Map;
 public class Karma extends PersistentCommand {
     public Karma() {
         initDB(getJdbcURL(), getExpectedTables());
+    }
+
+    /** Package-private constructor for tests — accepts a custom JDBC URL (e.g. in-memory SQLite). */
+    Karma(String dbUrl) {
+        initDB(dbUrl, getExpectedTables());
     }
 
     @Override
@@ -30,7 +36,7 @@ public class Karma extends PersistentCommand {
 
     @Override
     public String process(List<String> commandTokens) {
-        final String help = "karma usage: get <entity>|<entity>++ or --|reset";
+        final String help = "karma usage: !karma <entity>++ | <entity>-- | get <entity> | list | reset";
         if (commandTokens.isEmpty()) {
             return help;
         }
@@ -45,23 +51,54 @@ public class Karma extends PersistentCommand {
 
         switch (firstToken) {
             case "get":
+                if (secondToken.isEmpty()) {
+                    return help;
+                }
                 response = secondToken +
                         " karma: " +
-                        executeSQL("select coalesce(value, 0) from karma where entity = ?",
+                        executeSQL("select coalesce((select value from karma where entity = ?), 'not tracked')",
                                 List.of(secondToken),
                                 "String");
+                break;
+            case "list":
+                List<String> entries;
+                if (secondToken.equals("*") || secondToken.equals("all")) {
+                    entries = executeSQLList(
+                            "select entity, value from karma order by value desc",
+                            Collections.emptyList()
+                    );
+                } else {
+                    int limit = 10;
+                    if (!secondToken.isEmpty()) {
+                        try {
+                            limit = Integer.parseInt(secondToken);
+                        } catch (NumberFormatException e) {
+                            return "list usage: !karma list [N | all | *]";
+                        }
+                    }
+                    entries = executeSQLList(
+                            "select entity, value from karma order by value desc limit ?",
+                            List.of(limit)
+                    );
+                }
+                response = entries.isEmpty() ? "no karma entries yet" : String.join("\n", entries);
                 break;
             case "reset":
                 executeSQL("delete from karma");
                 response = "karma reset";
                 break;
             default:
-                if (firstToken.matches("\\w+(\\+\\+|--|\u2014)$")) { // u2014 = em dash, because (some?) telegram clients collapse -- to that
-                    String op = firstToken.endsWith("++") ? "+" : "-";
+                if (firstToken.matches(".+(\\+\\+|--|\u2014)$")) { // u2014 = em dash, because (some?) telegram clients collapse -- to that
+                    boolean increment = firstToken.endsWith("++");
+                    String op = increment ? "+" : "-";
                     String name = firstToken
-                            .replace("++","")
+                            .replace("++", "")
                             .replace("--", "")
                             .replace("\u2014", "");
+
+                    if (name.isEmpty()) {
+                        return help;
+                    }
 
                     List<String> queries = List.of(
                             "insert into karma (entity, value) values (?, 0) on conflict(entity) do nothing;",
