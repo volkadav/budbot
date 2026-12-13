@@ -81,7 +81,7 @@ public class Weather {
         MODERATE_DRIZZLE(52, "moderate drizzle"),
         DENSE_DRIZZLE(53, "dense drizzle"),
         LIGHT_FREEZING_DRIZZLE(56, "light freezing drizzle"),
-        DENSE_FREEZING_DRIZZLE(7, "dense freezing drizzle"),
+        DENSE_FREEZING_DRIZZLE(57, "dense freezing drizzle"),
         LIGHT_RAIN(61, "slight rain"),
         MODERATE_RAIN(63, "moderate rain"),
         HEAVY_RAIN(65, "heavy rain"),
